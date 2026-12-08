@@ -24,9 +24,9 @@ export function FinalCta() {
         <p className="mx-auto mt-6 max-w-xl text-lg text-white/80">
           Pár perc tőled, egy életre szóló emlék neki. Karácsonyra {SITE.christmasDeadline} éjfélig rendelj!
         </p>
-        <button type="button" onClick={() => goToOrder()} className="btn btn-gold mt-10 px-9 py-4 text-lg">
+        <button type="button" onClick={() => goToOrder()} className="btn btn-primary mt-10 px-8 py-4">
           <IconGift className="h-5 w-5" />
-          Meglepem a gyermekem
+          Elkészítjük a videóját
         </button>
       </div>
     </section>

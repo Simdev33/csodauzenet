@@ -1,18 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
-import { IconCard, IconClock, IconEye, IconGift, IconPlay, IconStar, IconTree } from "./Icons";
+import { IconCard, IconClock, IconEye, IconGift, IconPlay, IconStar } from "./Icons";
 import { displayName, useOrder } from "./OrderContext";
 import Photo from "./Photo";
 import Snow from "./Snow";
-import { PACKAGES, PHOTOS, SITE, formatHuf } from "@/lib/site";
-
-function daysToChristmas() {
-  const now = new Date();
-  const xmas = new Date(now.getFullYear(), 11, 24);
-  return Math.ceil((xmas.getTime() - now.getTime()) / 86_400_000);
-}
+import { PACKAGES, PHOTOS, formatHuf } from "@/lib/site";
 
 const fade = (delay: number) => ({
   initial: { opacity: 0, y: 22 },
@@ -22,13 +15,7 @@ const fade = (delay: number) => ({
 
 export default function Hero() {
   const { childName, setChildName, goToOrder } = useOrder();
-  const [days, setDays] = useState<number | null>(null);
   const nev = displayName(childName);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- csak kliensen számolható, hidratálási eltérés nélkül
-    setDays(daysToChristmas());
-  }, []);
 
   return (
     <section id="top" className="relative isolate overflow-hidden bg-night text-white">
@@ -40,24 +27,11 @@ export default function Hero() {
       <div className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-night to-transparent" />
       <Snow count={80} className="-z-10" />
 
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-32 lg:grid-cols-[1.08fr_0.92fr] lg:pb-32 lg:pt-40">
+      <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-40 lg:grid-cols-[1.08fr_0.92fr] lg:pb-32 lg:pt-48">
         <div>
-          <motion.div {...fade(0.05)} className="flex flex-wrap gap-2.5">
-            <span className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-black/25 px-4 py-2 text-sm font-semibold text-gold-light backdrop-blur">
-              <IconTree className="h-4 w-4" />
-              {days !== null && days > 0 && days < 40 ? (
-                <>
-                  Még {days} nap karácsonyig · rendelj {SITE.christmasDeadlineIg}
-                </>
-              ) : (
-                <>Karácsonyra {SITE.christmasDeadlineIg} rendelhetsz</>
-              )}
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/25 px-4 py-2 text-sm font-semibold text-white/85 backdrop-blur">
-              <IconClock className="h-4 w-4 text-gold" />
-              24 órán belül kész
-            </span>
-          </motion.div>
+          <motion.p {...fade(0.05)} className="eyebrow eyebrow-light">
+            Karácsonyi videóüzenet
+          </motion.p>
 
           <motion.h1 {...fade(0.15)} className="heading mt-7 text-[2.7rem] leading-[1.06] sm:text-6xl lg:text-[4.1rem]">
             Egy üzenet a Mikulástól, amiben{" "}
@@ -74,29 +48,36 @@ export default function Hero() {
             <label htmlFor="hero-name" className="mb-2 block text-sm font-semibold text-white/70">
               Próbáld ki: hogy hívják a gyermeked?
             </label>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-2 rounded-xl border border-gold/35 bg-black/30 p-2 backdrop-blur sm:flex-row sm:items-center">
               <input
                 id="hero-name"
-                className="w-full rounded-full border border-white/20 bg-white/10 px-6 py-4 text-lg font-semibold text-white outline-none backdrop-blur transition placeholder:text-white/45 focus:border-gold focus:bg-white/15"
+                className="w-full bg-transparent px-4 py-3 text-lg font-semibold text-white outline-none placeholder:text-white/40"
                 placeholder="Például: Lili"
                 maxLength={30}
                 value={childName}
                 onChange={(e) => setChildName(e.target.value)}
                 autoComplete="off"
               />
-              <button type="button" onClick={() => goToOrder()} className="btn btn-gold px-8 py-4 text-lg">
-                <IconGift className="h-5 w-5" />
-                Meglepem
+              <button type="button" onClick={() => goToOrder()} className="btn btn-primary shrink-0 px-6 py-3.5 outline-offset-2 hover:outline-offset-2">
+                <IconGift className="h-4 w-4" />
+                Kérem a videót
               </button>
             </div>
-            <p className="mt-3 text-sm text-white/55">Csomagok {formatHuf(PACKAGES[0].price)}-tól · biztonságos fizetés</p>
+            <p className="mt-3 text-sm text-white/55">
+              Már {formatHuf(PACKAGES[0].price)}-ért · bankkártya, Apple Pay, Google Pay
+            </p>
           </motion.div>
 
-          <motion.a {...fade(0.5)} href="#minta" className="mt-8 inline-flex items-center gap-3 font-semibold text-white/90 hover:text-gold-light">
-            <span className="grid h-11 w-11 animate-glow place-items-center rounded-full border border-gold/60 text-gold">
-              <IconPlay className="ml-0.5 h-4 w-4" />
+          <motion.a
+            {...fade(0.5)}
+            href="#minta"
+            className="group mt-9 inline-flex items-center gap-2 border-b border-gold/40 pb-1 text-[0.8rem] font-bold uppercase tracking-[0.16em] text-gold-light hover:border-gold"
+          >
+            <IconPlay className="h-3 w-3" />
+            Kipróbálom a mintát
+            <span aria-hidden className="transition-transform group-hover:translate-x-1">
+              →
             </span>
-            Nézd meg, milyen lesz
           </motion.a>
         </div>
 

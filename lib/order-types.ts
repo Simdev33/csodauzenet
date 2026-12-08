@@ -18,6 +18,8 @@ export type OrderPayload = {
   customWish: string;
   children: ChildInfo[];
   story: string;
+  /** a szülő által kért, szó szerint elmondandó szöveg */
+  customMessage: string;
   pkg: PackageId;
   express: boolean;
   delivery: "asap" | "date";
@@ -39,7 +41,7 @@ export function validateOrder(p: OrderPayload): string | null {
   const pkg = PACKAGES.find((x) => x.id === p.pkg);
   if (!pkg) return "Ismeretlen csomag.";
   if (!Array.isArray(p.children) || p.children.length < 1) return "Add meg legalább egy gyermek nevét.";
-  if (p.children.length > pkg.maxChildren) return "Ebben a csomagban ennyi gyermek nem fér el.";
+  if (p.children.length > pkg.maxChildren) return "Több gyermekhez a Testvér csomagot válaszd.";
   for (const c of p.children) {
     if (!c.name?.trim()) return "Minden gyermeknek adj meg nevet.";
     if (c.name.length > 60) return "A név túl hosszú.";
@@ -47,6 +49,7 @@ export function validateOrder(p: OrderPayload): string | null {
       return "A feltöltött kép túl nagy vagy hibás.";
   }
   if ((p.story ?? "").length > 5000) return "A történet legfeljebb 5000 karakter lehet.";
+  if ((p.customMessage ?? "").length > 1500) return "Az egyedi üzenet legfeljebb 1500 karakter lehet.";
   if (!p.buyer?.name?.trim()) return "Add meg a neved.";
   if (!EMAIL_RE.test(p.buyer?.email ?? "")) return "Adj meg egy érvényes e-mail-címet.";
   if (!p.acceptTerms || !p.acceptWaiver) return "Kérjük, fogadd el a feltételeket.";

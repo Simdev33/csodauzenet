@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { IconCheck } from "./Icons";
+import { IconCheck, IconSparkle } from "./Icons";
 import { displayName, useOrder } from "./OrderContext";
 import Photo from "./Photo";
 import ResultModal, { type ResultKind } from "./ResultModal";
@@ -20,9 +20,12 @@ import {
   PRAISE_CHIPS,
   PROUD_CHIPS,
   SITE,
+  type PackageId,
 } from "@/lib/site";
 
-const STEP_LABELS = ["Kitől?", "A gyermek", "Csomag", "Fizetés"];
+const STEP_LABELS = ["Kitől?", "Kinek?", "Csomag", "Fizetés"];
+
+const SLOTS = 3;
 
 const OCCASION_OPTIONS = [
   "Karácsony",
@@ -118,9 +121,12 @@ export default function OrderWizard() {
   const [dir, setDir] = useState(1);
   const [occasion, setOccasion] = useState("Karácsony");
   const [customWish, setCustomWish] = useState("");
-  const [kids, setKids] = useState<ChildInfo[]>([emptyChild()]);
-  const [activeKid, setActiveKid] = useState(0);
+  const [kids, setKids] = useState<ChildInfo[]>(() => Array.from({ length: SLOTS }, emptyChild));
+  const [openDetails, setOpenDetails] = useState<number | null>(null);
   const [story, setStory] = useState("");
+  const [customMessage, setCustomMessage] = useState("");
+  // ha több név miatt automatikusan Testvérre váltottunk, ide jegyezzük, mi volt előtte
+  const [pkgBeforeAuto, setPkgBeforeAuto] = useState<PackageId | null>(null);
   const [express, setExpress] = useState(false);
   const [delivery, setDelivery] = useState<"asap" | "date">("asap");
   const [deliveryDate, setDeliveryDate] = useState("");
@@ -130,21 +136,29 @@ export default function OrderWizard() {
   const [acceptWaiver, setAcceptWaiver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState<number | null>(null);
   const [result, setResult] = useState<{ kind: ResultKind; orderId?: string } | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
-  // Az első gyermek neve közös a hero „próbáld ki” mezőjével.
-  const children = useMemo(
-    () => kids.slice(0, pack.maxChildren).map((k, i) => (i === 0 ? { ...k, name: childName } : k)),
-    [kids, childName, pack.maxChildren],
-  );
-  const kidIdx = Math.min(activeKid, children.length - 1);
-  const kid = children[kidIdx];
+  // Az első névhely közös a hero „próbáld ki” mezőjével.
+  const slots = useMemo(() => kids.map((k, i) => (i === 0 ? { ...k, name: childName } : k)), [kids, childName]);
+  // Csak a kitöltött névhelyekből lesz gyermek a videóban.
+  const children = useMemo(() => slots.filter((c) => c.name.trim()), [slots]);
+  const filled = children.length;
 
-  const updateKid = (patch: Partial<ChildInfo>) => {
-    if (kidIdx === 0 && patch.name !== undefined) setChildName(patch.name);
-    setKids((all) => all.map((k, i) => (i === kidIdx ? { ...k, ...patch } : k)));
+  const updateKid = (idx: number, patch: Partial<ChildInfo>) => {
+    if (idx === 0 && patch.name !== undefined) setChildName(patch.name);
+    setKids((all) => all.map((k, i) => (i === idx ? { ...k, ...patch } : k)));
+    if (patch.name === undefined) return;
+    if (patch.name.trim()) setError(null);
+    const count = slots.map((c, i) => (i === idx ? patch.name! : c.name)).filter((n) => n.trim()).length;
+    if (count >= 2 && pkg !== "testver") {
+      setPkgBeforeAuto(pkg);
+      setPkg("testver");
+    } else if (count <= 1 && pkg === "testver" && pkgBeforeAuto) {
+      setPkg(pkgBeforeAuto);
+      setPkgBeforeAuto(null);
+    }
   };
 
   const total = pack.price + (express ? EXPRESS_PRICE : 0);
@@ -153,13 +167,9 @@ export default function OrderWizard() {
     (s: number): string | null => {
       if (s === 0 && character === "egyedi" && !customWish.trim())
         return "Írd meg, kitől érkezzen az üzenet, és miről szóljon.";
-      if (s === 1) {
-        const missing = children.findIndex((c) => !c.name.trim());
-        if (missing >= 0) {
-          setActiveKid(missing);
-          return children.length > 1 ? `Add meg a(z) ${missing + 1}. gyermek nevét.` : "Add meg a gyermek nevét.";
-        }
-      }
+      if (s === 1 && filled === 0) return "Add meg legalább egy gyermek nevét.";
+      if (s === 2 && filled > pack.maxChildren)
+        return `A(z) ${pack.name} csomagban 1 gyermek szerepel — ${filled} névhez válaszd a Testvér csomagot.`;
       if (s === 2 && delivery === "date" && !deliveryDate) return "Válaszd ki, melyik napon érkezzen a videó.";
       if (s === 3) {
         if (!buyer.name.trim()) return "Add meg a neved.";
@@ -168,7 +178,7 @@ export default function OrderWizard() {
       }
       return null;
     },
-    [character, customWish, children, delivery, deliveryDate, buyer, acceptTerms, acceptWaiver],
+    [character, customWish, filled, pack, delivery, deliveryDate, buyer, acceptTerms, acceptWaiver],
   );
 
   const firstError = (upTo: number) => {
@@ -215,6 +225,7 @@ export default function OrderWizard() {
       customWish,
       children: children.map((c) => ({ ...c, name: c.name.trim() })),
       story,
+      customMessage,
       pkg,
       express,
       delivery,
@@ -249,25 +260,25 @@ export default function OrderWizard() {
     }
   };
 
-  const onPhoto = async (file: File | undefined) => {
+  const onPhoto = async (idx: number, file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("Kérjük, képfájlt (JPG vagy PNG) tölts fel.");
       return;
     }
-    setPhotoBusy(true);
+    setPhotoBusy(idx);
     try {
-      updateKid({ photo: await resizeImage(file) });
+      updateKid(idx, { photo: await resizeImage(file) });
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setPhotoBusy(false);
+      setPhotoBusy(null);
     }
   };
 
   const nameForTitle = children
-    .map((c) => c.name.trim())
+    .map((c) => c.name.trim().split(/\s+/).pop() ?? "")
     .filter(Boolean)
     .join(" és ");
 
@@ -370,186 +381,189 @@ export default function OrderWizard() {
                             ))}
                           </div>
                         </div>
-                        <div>
-                          <label htmlFor="wish" className="label">
-                            {character === "egyedi" ? "Kitől és miről szóljon az üzenet? *" : "Van különleges kérésed?"}{" "}
-                            {character !== "egyedi" && <Optional />}
-                          </label>
-                          <textarea
-                            id="wish"
-                            rows={3}
-                            maxLength={1000}
-                            className="field resize-none"
-                            placeholder={
-                              character === "egyedi"
-                                ? "Például: a nagypapa üzenjen, hogy nagyon várja a nyári horgászást."
-                                : "Például: a Mikulás említse meg Pamacsot, a kutyusunkat is."
-                            }
-                            value={customWish}
-                            onChange={(e) => setCustomWish(e.target.value)}
-                          />
-                        </div>
+                        {character === "egyedi" && (
+                          <div>
+                            <label htmlFor="wish" className="label">
+                              Kitől és miről szóljon az üzenet? *
+                            </label>
+                            <textarea
+                              id="wish"
+                              rows={3}
+                              maxLength={1000}
+                              className="field resize-none"
+                              placeholder="Például: a nagypapa üzenjen, hogy nagyon várja a nyári horgászást."
+                              value={customWish}
+                              onChange={(e) => setCustomWish(e.target.value)}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
-                    {step === 1 && kid && (
-                      <div className="space-y-8">
-                        <h3 className="heading text-2xl">Mesélj a gyermekedről</h3>
-                        {pack.maxChildren > 1 ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {children.map((c, i) => (
-                              <button
-                                key={i}
-                                type="button"
-                                onClick={() => setActiveKid(i)}
-                                className={`rounded-full px-4 py-2 text-sm font-bold transition ${
-                                  i === kidIdx ? "bg-wine text-white" : "border border-ink/20 bg-white"
-                                }`}
-                              >
-                                {c.name.trim() || `${i + 1}. gyermek`}
-                              </button>
-                            ))}
-                            {children.length < pack.maxChildren && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setKids((all) => [...all.slice(0, children.length), emptyChild()]);
-                                  setActiveKid(children.length);
-                                }}
-                                className="rounded-full border border-dashed border-wine/50 px-4 py-2 text-sm font-bold text-wine hover:bg-wine/5"
-                              >
-                                + Testvér hozzáadása
-                              </button>
-                            )}
-                            {children.length > 1 && kidIdx > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setKids((all) => all.filter((_, i) => i !== kidIdx));
-                                  setActiveKid(0);
-                                }}
-                                className="ml-auto text-sm font-bold text-ink-soft underline hover:text-wine"
-                              >
-                                Eltávolítás
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setPkg("testver")}
-                            className="w-full rounded-2xl border border-dashed border-gold-deep/60 bg-gold/10 px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-gold/20"
-                          >
-                            Testvér is szerepelne? Váltsunk a <b>Testvér</b> csomagra ({formatHuf(PACKAGES[2].price)}), abban akár 3
-                            gyermek is elfér.
-                          </button>
-                        )}
-
-                        <div className="grid gap-4 sm:grid-cols-[1fr_1fr_130px]">
-                          <div>
-                            <label htmlFor="kid-name" className="label">
-                              A gyermek neve *
-                            </label>
-                            <input
-                              id="kid-name"
-                              className="field"
-                              placeholder="Például: Kovács Lili"
-                              maxLength={60}
-                              value={kid.name}
-                              onChange={(e) => updateKid({ name: e.target.value })}
-                            />
-                          </div>
-                          <div>
-                            <label htmlFor="kid-nick" className="label">
-                              Hogyan szólítsa?
-                            </label>
-                            <input
-                              id="kid-nick"
-                              className="field"
-                              placeholder="Például: Lilike"
-                              maxLength={40}
-                              value={kid.nickname}
-                              onChange={(e) => updateKid({ nickname: e.target.value })}
-                            />
-                          </div>
-                          <div>
-                            <label htmlFor="kid-age" className="label">
-                              Kora
-                            </label>
-                            <select id="kid-age" className="field" value={kid.age} onChange={(e) => updateKid({ age: e.target.value })}>
-                              <option value="">–</option>
-                              {Array.from({ length: 14 }, (_, i) => i + 1).map((a) => (
-                                <option key={a} value={String(a)}>
-                                  {a} éves
-                                </option>
-                              ))}
-                              <option value="14+">14+</option>
-                            </select>
-                          </div>
+                    {step === 1 && (
+                      <div className="space-y-6">
+                        <div>
+                          <h3 className="heading text-2xl">Kinek szól a videó?</h3>
+                          <p className="mt-2 text-ink-soft">
+                            Akár három gyermek neve is beírható. Annyi gyermeknek készítjük el, ahány nevet megadsz — az üresen
+                            hagyott helyekkel nincs teendőd. Két vagy három névnél a <b className="text-ink">Testvér</b> csomag
+                            érvényes ({formatHuf(PACKAGES[2].price)}).
+                          </p>
                         </div>
 
-                        {/* fénykép */}
-                        <div className="flex flex-col gap-4 rounded-2xl border border-dashed border-ink/20 bg-cream/70 p-4 sm:flex-row sm:items-center">
-                          <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-ink-soft shadow-inner">
-                            {kid.photo ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- helyi data URL előnézet
-                              <img src={kid.photo} alt="Feltöltött fénykép" className="h-full w-full object-cover" />
-                            ) : (
-                              <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                                <rect x="3" y="6" width="18" height="14" rx="2" />
-                                <circle cx="12" cy="13" r="3.5" />
-                                <path d="M8 6l1.5-2h5L16 6" />
-                              </svg>
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-bold">Fénykép a varázskönyvbe</p>
-                            <p className="text-sm text-ink-soft">
-                              Nem kötelező, de varázslatos. Jól látható, mosolygós arc a legjobb.
-                            </p>
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              <label className="chip cursor-pointer">
-                                {photoBusy ? "Feldolgozás…" : kid.photo ? "Másik kép" : "Kép kiválasztása"}
+                        {slots.map((c, i) => {
+                          const has = !!c.name.trim();
+                          const busy = photoBusy === i;
+                          return (
+                            <div
+                              key={i}
+                              className={`rounded-2xl border p-4 transition-colors sm:p-5 ${
+                                has ? "border-gold-deep/40 bg-white" : "border-ink/12 bg-white/60"
+                              }`}
+                            >
+                              <p className="mb-3 flex items-center gap-2.5 text-sm font-bold">
+                                <span
+                                  className={`grid h-7 w-7 place-items-center rounded-full font-serif text-sm ${
+                                    has ? "bg-wine text-white" : "border border-ink/20 text-ink-soft"
+                                  }`}
+                                >
+                                  {i + 1}
+                                </span>
+                                {i === 0 ? "Gyermek neve *" : `${i + 1}. gyermek`}
+                                {i > 0 && <span className="font-medium text-ink-soft">— ha van testvér</span>}
+                              </p>
+                              <div className="grid gap-3 sm:grid-cols-[1.3fr_1fr_112px_auto]">
                                 <input
-                                  type="file"
-                                  accept="image/*"
-                                  className="sr-only"
-                                  onChange={(e) => {
-                                    void onPhoto(e.target.files?.[0]);
-                                    e.target.value = "";
-                                  }}
+                                  aria-label={`${i + 1}. gyermek neve`}
+                                  className="field"
+                                  placeholder={["Például: Kovács Lili", "Például: Kovács Bence", "Például: Kovács Panni"][i]}
+                                  maxLength={60}
+                                  value={c.name}
+                                  onChange={(e) => updateKid(i, { name: e.target.value })}
                                 />
-                              </label>
-                              {kid.photo && (
-                                <button type="button" className="chip" onClick={() => updateKid({ photo: undefined })}>
-                                  Törlés
-                                </button>
+                                <input
+                                  aria-label={`${i + 1}. gyermek beceneve`}
+                                  className="field"
+                                  placeholder="Becenév"
+                                  maxLength={40}
+                                  value={c.nickname}
+                                  onChange={(e) => updateKid(i, { nickname: e.target.value })}
+                                />
+                                <select
+                                  aria-label={`${i + 1}. gyermek kora`}
+                                  className="field"
+                                  value={c.age}
+                                  onChange={(e) => updateKid(i, { age: e.target.value })}
+                                >
+                                  <option value="">Kora</option>
+                                  {Array.from({ length: 14 }, (_, a) => a + 1).map((a) => (
+                                    <option key={a} value={String(a)}>
+                                      {a} éves
+                                    </option>
+                                  ))}
+                                  <option value="14+">14+</option>
+                                </select>
+                                <div className="flex items-center gap-2">
+                                  <label
+                                    title="Fénykép a varázskönyvbe (nem kötelező)"
+                                    className="relative grid h-[50px] w-[50px] shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-ink/30 bg-cream text-ink-soft transition hover:border-gold-deep"
+                                  >
+                                    {c.photo ? (
+                                      // eslint-disable-next-line @next/next/no-img-element -- helyi data URL előnézet
+                                      <img src={c.photo} alt="Feltöltött fénykép" className="h-full w-full object-cover" />
+                                    ) : busy ? (
+                                      <span className="text-xs">…</span>
+                                    ) : (
+                                      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.5}>
+                                        <rect x="3" y="6" width="18" height="14" rx="2" />
+                                        <circle cx="12" cy="13" r="3.5" />
+                                        <path d="M8 6l1.5-2h5L16 6" />
+                                      </svg>
+                                    )}
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="sr-only"
+                                      onChange={(e) => {
+                                        void onPhoto(i, e.target.files?.[0]);
+                                        e.target.value = "";
+                                      }}
+                                    />
+                                  </label>
+                                  {c.photo ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => updateKid(i, { photo: undefined })}
+                                      className="text-xs font-bold text-ink-soft underline hover:text-wine sm:hidden"
+                                    >
+                                      Fotó törlése
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs font-semibold text-ink-soft sm:hidden">Fénykép (nem kötelező)</span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {has && (
+                                <div className="mt-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenDetails(openDetails === i ? null : i)}
+                                    className="text-sm font-bold text-wine hover:underline"
+                                  >
+                                    {openDetails === i ? "− Bezárás" : "+ Mesélj róla bővebben"}{" "}
+                                    <span className="font-medium text-ink-soft">(dicséretek, kedvencek — nem kötelező)</span>
+                                  </button>
+                                  {openDetails === i && (
+                                    <div className="mt-5 space-y-6 border-t border-ink/10 pt-5">
+                                      <ChipGroup title="Milyen volt idén?" options={PRAISE_CHIPS} value={c.praise} onChange={(v) => updateKid(i, { praise: v })} />
+                                      <ChipGroup title="Mire lehet büszke?" options={PROUD_CHIPS} value={c.proud} onChange={(v) => updateKid(i, { proud: v })} />
+                                      <ChipGroup title="Mit szeret a legjobban?" options={LOVE_CHIPS} value={c.love} onChange={(v) => updateKid(i, { love: v })} />
+                                      <ChipGroup
+                                        title="Miben fejlődhetne?"
+                                        hint="kedvesen, finoman"
+                                        options={IMPROVE_CHIPS}
+                                        value={c.improve}
+                                        onChange={(v) => updateKid(i, { improve: v })}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          </div>
-                        </div>
+                          );
+                        })}
 
-                        <ChipGroup title="Milyen volt idén?" options={PRAISE_CHIPS} value={kid.praise} onChange={(v) => updateKid({ praise: v })} />
-                        <ChipGroup title="Mire lehet büszke?" options={PROUD_CHIPS} value={kid.proud} onChange={(v) => updateKid({ proud: v })} />
-                        <ChipGroup title="Mit szeret a legjobban?" options={LOVE_CHIPS} value={kid.love} onChange={(v) => updateKid({ love: v })} />
-                        <ChipGroup
-                          title="Miben fejlődhetne?"
-                          hint="kedvesen, finoman"
-                          options={IMPROVE_CHIPS}
-                          value={kid.improve}
-                          onChange={(v) => updateKid({ improve: v })}
-                        />
+                        <div className="rounded-2xl border border-gold-deep/40 bg-[linear-gradient(160deg,#fff8ea,#fbefd9)] p-5">
+                          <label htmlFor="custom-message" className="label flex items-center gap-2">
+                            <IconSparkle className="h-4 w-4 text-gold-deep" />
+                            Egyedi üzenet a videóba <Optional />
+                          </label>
+                          <p className="mb-3 text-sm text-ink-soft">
+                            Írd le, mit mondjon a {ch.id === "egyedi" ? "szereplő" : ch.name} a videóban — szinte szó szerint
+                            beletesszük.
+                          </p>
+                          <textarea
+                            id="custom-message"
+                            rows={4}
+                            maxLength={1500}
+                            className="field resize-none"
+                            placeholder="Például: „Lili, anya és apa nagyon büszke rád, mert idén megtanultál biciklizni. És tudod mit? A kistesód is nagyon szeret!”"
+                            value={customMessage}
+                            onChange={(e) => setCustomMessage(e.target.value)}
+                          />
+                        </div>
 
                         <div>
                           <label htmlFor="story" className="label">
-                            Valami, amit csak ti tudtok <Optional />
+                            Amit még jó, ha tudunk <Optional />
                           </label>
                           <textarea
                             id="story"
-                            rows={4}
+                            rows={3}
                             maxLength={5000}
                             className="field resize-none"
-                            placeholder="Kedvenc plüss, a kutya neve, egy vicces családi szokás, egy kívánság a levélből… Ezektől lesz igazán az övé a videó."
+                            placeholder="Kedvenc plüss, a kutya neve, egy vicces családi szokás… Ezektől lesz igazán az övé a videó."
                             value={story}
                             onChange={(e) => setStory(e.target.value)}
                           />
@@ -563,7 +577,17 @@ export default function OrderWizard() {
                           <h3 className="heading text-2xl">Melyik csomag legyen?</h3>
                           <div className="mt-5 grid gap-3 sm:grid-cols-3">
                             {PACKAGES.map((p) => (
-                              <button key={p.id} type="button" onClick={() => setPkg(p.id)} aria-pressed={p.id === pkg} className={choice(p.id === pkg)}>
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  setPkg(p.id);
+                                  setPkgBeforeAuto(null);
+                                }}
+                                disabled={filled > p.maxChildren}
+                                aria-pressed={p.id === pkg}
+                                className={`${choice(p.id === pkg)} disabled:cursor-not-allowed disabled:opacity-45`}
+                              >
                                 <span className="flex items-center justify-between">
                                   <span className="font-serif text-xl font-semibold">{p.name}</span>
                                   {p.popular && (
@@ -579,9 +603,10 @@ export default function OrderWizard() {
                               </button>
                             ))}
                           </div>
-                          {kids.length > pack.maxChildren && (
-                            <p className="mt-3 text-sm font-bold text-wine">
-                              Ebben a csomagban 1 gyermek szerepel — a testvéreket a Testvér csomagban tudjuk beletenni.
+                          {filled > 1 && (
+                            <p className="mt-3 text-sm font-semibold text-ink-soft">
+                              {filled} gyermek nevét adtad meg, ezért a Testvér csomag érvényes. Ha csak egy gyermeknek kéred,
+                              töröld a többi nevet az előző lépésben.
                             </p>
                           )}
                         </div>
@@ -756,7 +781,7 @@ export default function OrderWizard() {
                     Tovább →
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-gold px-8" onClick={submit} disabled={sending}>
+                  <button type="button" className="btn btn-primary on-light px-7" onClick={submit} disabled={sending}>
                     {sending ? "Pillanat…" : `Fizetés · ${formatHuf(total)}`}
                   </button>
                 )}
@@ -782,6 +807,7 @@ export default function OrderWizard() {
                 <dl className="space-y-3 p-6 text-[0.95rem]">
                   {[
                     ["Szereplő", ch.name],
+                    [filled > 1 ? "Gyermekek" : "Gyermek", filled ? children.map((c) => c.name.trim().split(" ").pop()).join(", ") : "–"],
                     ["Alkalom", occasion],
                     ["Csomag", `${pack.name} · ${pack.length}`],
                     [

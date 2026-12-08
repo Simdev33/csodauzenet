@@ -56,7 +56,7 @@ export default function Packages() {
                   <button
                     type="button"
                     onClick={() => goToOrder({ pkg: p.id })}
-                    className={`btn mt-9 w-full ${dark ? "btn-gold" : "btn-outline"}`}
+                    className={`btn mt-9 w-full ${dark ? "btn-primary" : "btn-outline"}`}
                   >
                     {pkg === p.id ? "Kiválasztva ✓" : `${p.name} csomagot kérem`}
                   </button>

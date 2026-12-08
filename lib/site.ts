@@ -161,7 +161,7 @@ export const PACKAGES: Package[] = [
   {
     id: "kis",
     name: "Alap",
-    price: 4990,
+    price: 3000,
     tagline: "Rövid, szívmelengető üdvözlet",
     length: "kb. 1 perc",
     maxChildren: 1,
@@ -170,7 +170,7 @@ export const PACKAGES: Package[] = [
   {
     id: "nagy",
     name: "Prémium",
-    price: 7990,
+    price: 4900,
     tagline: "Igazi kis karácsonyi mese",
     length: "kb. 2–3 perc",
     maxChildren: 1,
@@ -186,7 +186,7 @@ export const PACKAGES: Package[] = [
   {
     id: "testver",
     name: "Testvér",
-    price: 11990,
+    price: 6900,
     tagline: "Egy videó, több boldog gyermek",
     length: "kb. 3–4 perc",
     maxChildren: 3,

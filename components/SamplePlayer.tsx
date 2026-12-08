@@ -156,7 +156,7 @@ export default function SamplePlayer() {
           eyebrow="A pillanat"
           title={
             <>
-              Nézd meg, milyen, amikor <em className="text-gold-light">a nevén szólítja</em>
+              Így szól, amikor <em className="text-gold-light">őt szólítja meg</em>
             </>
           }
           text="Írd be a gyermeked nevét, válassz szereplőt, és indítsd el a mintát. A valódi videóban a szereplő beszél, mozog, és a te történetedet meséli el."

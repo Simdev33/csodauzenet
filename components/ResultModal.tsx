@@ -80,7 +80,7 @@ export default function ResultModal({
                   )}
                 </>
               )}
-              <button type="button" onClick={onClose} className="btn btn-gold mt-7">
+              <button type="button" onClick={onClose} className="btn btn-primary on-light mt-7">
                 {kind === "fail" ? "Újrapróbálom" : "Rendben"}
               </button>
             </div>
